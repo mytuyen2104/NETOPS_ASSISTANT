@@ -1,0 +1,28 @@
+# Optional development reference; Docker/HTTPS/auth are outside the required demo.
+x-base: &base
+  build:
+    context: .
+    dockerfile: infra/Dockerfile
+  init: true
+services:
+  frontend:
+    <<: *base
+    command: ["python", "-m", "uvicorn", "services.frontend.main:app", "--host", "0.0.0.0", "--port", "3000"]
+    environment:
+      FRONTEND_MODE: connected
+      AGENT_BASE_URL: http://agent:8000
+    ports:
+      - "127.0.0.1:3000:3000"
+  agent:
+    <<: *base
+    command: ["python", "-m", "uvicorn", "services.agent.main:app", "--host", "0.0.0.0", "--port", "8000"]
+    environment:
+      AGENT_MODE: connected
+      LLM_BASE_URL: http://llm:8001
+      TOOLS_BASE_URL: http://tools:8002
+  llm:
+    <<: *base
+    command: ["python", "-m", "uvicorn", "services.llm_gateway.main:app", "--host", "0.0.0.0", "--port", "8001"]
+  tools:
+    <<: *base
+    command: ["python", "-m", "uvicorn", "services.mcp_tools.main:app", "--host", "0.0.0.0", "--port", "8002"]
