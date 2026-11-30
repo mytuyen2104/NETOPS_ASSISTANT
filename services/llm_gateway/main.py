@@ -16,7 +16,7 @@ from shared.contracts import (
 from shared.fixtures import answer, plan
 
 app = FastAPI(title="NetOps LLM Gateway", version=VERSION)
-OPENAI_URL = "https://api.openai.com/v1/chat/completions"
+GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
 RETRYABLE = {429, 500, 502, 503, 504}
 
 
@@ -29,24 +29,24 @@ def mode():
 
 
 def provider_config():
-    key = os.getenv("OPENAI_API_KEY", "").strip()
-    if mode() != "openai" or not key:
-        raise HTTPException(503, "Cần đặt LLM_MODE=openai và OPENAI_API_KEY.")
+    key = os.getenv("GEMINI_API_KEY", "").strip()
+    if mode() != "gemini" or not key:
+        raise HTTPException(503, "Cần đặt LLM_MODE=gemini và GEMINI_API_KEY.")
     return {"Authorization": f"Bearer {key}"}
 
 
 @asynccontextmanager
 async def provider_response(headers, messages, **options):
     payload = {
-        "model": os.getenv("OPENAI_MODEL", "gpt-4o-mini"),
+        "model": os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite"),
         "messages": messages,
-        "max_completion_tokens": 400,
+        "max_tokens": 400,
         **options,
     }
     async with httpx.AsyncClient(timeout=httpx.Timeout(20, connect=5)) as client:
         for attempt in range(3):
             delay = 0.5 * 2**attempt + random.uniform(0, 0.25)
-            request = client.build_request("POST", OPENAI_URL, headers=headers, json=payload)
+            request = client.build_request("POST", GEMINI_URL, headers=headers, json=payload)
             try:
                 response = await client.send(request, stream=True)
             except httpx.TransportError as exc:
@@ -115,7 +115,7 @@ async def generate_plan(req: PlanRequest):
 
     try:
         async with asyncio.timeout(35):
-            async with provider_response(headers, messages, tools=tools, parallel_tool_calls=False) as response:
+            async with provider_response(headers, messages, tools=tools) as response:
                 await response.aread()
                 choice = response.json()["choices"][0]
         calls = choice["message"].get("tool_calls") or []
@@ -158,7 +158,7 @@ async def generate_answer(req: AnswerRequest):
             try:
                 async with asyncio.timeout(50):
                     async with provider_response(
-                        headers, messages, stream=True, stream_options={"include_usage": True}
+                        headers, messages, stream=True
                     ) as response:
                         async for line in response.aiter_lines():
                             if not line.startswith("data:"):
